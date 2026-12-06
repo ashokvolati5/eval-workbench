@@ -20,6 +20,9 @@
   --v2: #36d399;
   --v3: #fbbd23;
   --v4: #ff7a7a;
+  --good: #36d399;
+  --warn: #fbbd23;
+  --bad: #ff7a7a;
 }
 
 :root[data-theme='light'] {
@@ -37,6 +40,9 @@
   --v2: #0f8f63;
   --v3: #a86d00;
   --v4: #d6403f;
+  --good: #0f8f63;
+  --warn: #a86d00;
+  --bad: #d6403f;
 }
 
 html,

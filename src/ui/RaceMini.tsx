@@ -1,10 +1,11 @@
 import { animate, motion, useMotionValue, useReducedMotion, useTransform } from 'framer-motion';
 import { useEffect } from 'react';
+import { Mark, type Shape } from './shapes';
 
 interface Lane {
   label: string;
   color: string;
-  shape: 'circle' | 'square' | 'diamond' | 'triangle';
+  shape: Shape;
   seconds: number;
   cost: number;
 }
@@ -16,18 +17,6 @@ const LANES: Lane[] = [
   { label: 'Sonnet · few-shot', color: 'var(--v3)', shape: 'diamond', seconds: 4.4, cost: 4.2 },
   { label: 'Opus · few-shot', color: 'var(--v4)', shape: 'triangle', seconds: 5.6, cost: 8.1 },
 ];
-
-function Mark({ shape, color }: { shape: Lane['shape']; color: string }) {
-  const common = { fill: color, 'aria-hidden': true } as const;
-  return (
-    <svg width="14" height="14" viewBox="0 0 14 14" className="shrink-0">
-      {shape === 'circle' && <circle cx="7" cy="7" r="5.5" {...common} />}
-      {shape === 'square' && <rect x="1.5" y="1.5" width="11" height="11" rx="2" {...common} />}
-      {shape === 'diamond' && <path d="M7 0.8 13.2 7 7 13.2 0.8 7z" {...common} />}
-      {shape === 'triangle' && <path d="M7 1.2 13 12.5H1z" {...common} />}
-    </svg>
-  );
-}
 
 function LaneRow({ lane, reduced }: { lane: Lane; reduced: boolean }) {
   const progress = useMotionValue(reduced ? 1 : 0);
