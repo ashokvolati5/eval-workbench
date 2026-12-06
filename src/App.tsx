@@ -1,5 +1,7 @@
 import { motion, useReducedMotion } from 'framer-motion';
 import { Moon, Play, Sun } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { loadDemoFixture, type Fixture } from './demo/fixture';
 import { useStore, type Step } from './state/store';
 import { GithubMark } from './ui/GithubMark';
 import { Race } from './ui/Race';
@@ -12,7 +14,16 @@ const REPO_URL = 'https://github.com/ashokvolati5/eval-workbench';
 
 function Home() {
   const reduced = useReducedMotion();
-  const { loadSample, setSimulated, startRun, go } = useStore();
+  const { loadSample, setSimulated, startRun, startReplay, go } = useStore();
+  // A real recording, when one is bundled, replaces the simulated demo.
+  const [fixture, setFixture] = useState<Fixture | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    void loadDemoFixture().then((fx) => !cancelled && setFixture(fx));
+    return () => {
+      cancelled = true;
+    };
+  }, []);
   const rise = (delay: number) =>
     reduced
       ? {}
@@ -23,6 +34,10 @@ function Home() {
         };
 
   const runDemo = () => {
+    if (fixture) {
+      void startReplay(fixture);
+      return;
+    }
     loadSample();
     setSimulated(true);
     void startRun();
@@ -62,7 +77,9 @@ function Home() {
           </button>
         </motion.div>
         <motion.p {...rise(0.22)} className="mt-4 max-w-md text-xs text-[var(--muted)]">
-          The demo is simulated: synthetic outputs and timings, no API calls, no key needed.
+          {fixture
+            ? `The demo replays a real run recorded on ${new Date(fixture.recordedAt).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' })}. No API calls, no key needed.`
+            : 'The demo is simulated: synthetic outputs and timings, no API calls, no key needed.'}
         </motion.p>
       </div>
       <motion.div {...rise(0.26)}>

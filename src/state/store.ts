@@ -1,5 +1,7 @@
 import { create } from 'zustand';
 import { sampleCases, sampleVariants, SAMPLE_RUBRIC } from '../demo/sample';
+import type { Fixture } from '../demo/fixture';
+import { replayFixture } from '../demo/replay';
 import { SimulatedProvider } from '../demo/simulated';
 import { DEFAULT_PRICES } from '../engine/pricing';
 import type { Provider } from '../engine/provider';
@@ -39,7 +41,9 @@ interface State {
   run: Run | null;
   /** Task snapshot used for the finished run, so the results never drift from what was run. */
   ranTask: Task | null;
-  ranSimulated: boolean;
+  /** Where the shown run came from, so every screen can label it honestly. */
+  ranSource: 'simulated' | 'recorded' | 'live';
+  ranRecordedAt: string | null;
   partial: boolean;
   error: string | null;
 
@@ -55,6 +59,7 @@ interface State {
   setRubricText: (t: string) => void;
   loadSample: () => void;
   startRun: () => Promise<void>;
+  startReplay: (fixture: Fixture) => Promise<void>;
   cancelRun: () => void;
 }
 
@@ -142,7 +147,8 @@ export const useStore = create<State>((set, get) => {
     live: emptyLive(),
     run: null,
     ranTask: null,
-    ranSimulated: true,
+    ranSource: 'simulated',
+    ranRecordedAt: null,
     partial: false,
     error: null,
 
@@ -195,6 +201,8 @@ export const useStore = create<State>((set, get) => {
         error: null,
         run: null,
         partial: false,
+        ranSource: simulated ? 'simulated' : 'live',
+        ranRecordedAt: null,
         live: {
           lanes: Object.fromEntries(variants.map((v) => [v.id, { done: 0, errors: 0, text: '' }])),
           done: 0,
@@ -212,9 +220,47 @@ export const useStore = create<State>((set, get) => {
           set({ step: 'setup' });
           return;
         }
-        set({ run, ranTask: task, ranSimulated: simulated, partial: signal.aborted, step: 'results' });
+        set({ run, ranTask: task, partial: signal.aborted, step: 'results' });
       } catch (err) {
         set({ step: 'setup', error: err instanceof Error ? err.message : String(err) });
+      }
+    },
+
+    startReplay: async (fx) => {
+      const criteria = fx.task.rubric?.criteria ?? [];
+      controller = new AbortController();
+      const signal = controller.signal;
+      pending.clear();
+      set({
+        step: 'race',
+        error: null,
+        run: null,
+        partial: false,
+        ranSource: 'recorded',
+        ranRecordedAt: fx.recordedAt,
+        task: { ...fx.task, rubric: undefined },
+        variants: fx.variants.map((v) => ({ ...v })),
+        useJudge: criteria.length > 0,
+        rubricText: criteria.join('\n'),
+        live: {
+          lanes: Object.fromEntries(fx.variants.map((v) => [v.id, { done: 0, errors: 0, text: '' }])),
+          done: 0,
+          total: fx.cells.length,
+          cost: 0,
+          startedAt: Date.now(),
+        },
+      });
+      try {
+        const run = await replayFixture(fx, { signal, onEvent });
+        if (frame) cancelAnimationFrame(frame);
+        flush();
+        if (signal.aborted && run.cells.length === 0) {
+          set({ step: 'home' });
+          return;
+        }
+        set({ run, ranTask: fx.task, partial: signal.aborted, step: 'results' });
+      } catch (err) {
+        set({ step: 'home', error: err instanceof Error ? err.message : String(err) });
       }
     },
   };

@@ -1,6 +1,7 @@
 import { AnimatePresence, motion } from 'framer-motion';
 import { Download, Pencil, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { makeFixture } from '../demo/fixture';
 import { cellScore, paretoFrontier, recommend, summarizeRun, type VariantSummary } from '../engine/recommend';
 import { costUSD } from '../engine/stats';
 import { renderTemplate } from '../engine/template';
@@ -40,7 +41,7 @@ function exportCSV(run: Run, task: Task, summaries: VariantSummary[], prices: Re
 }
 
 export function Results() {
-  const { run, ranTask, ranSimulated, partial, prices, task, patchTask, go } = useStore();
+  const { run, ranTask, ranSource, ranRecordedAt, partial, prices, task, patchTask, go } = useStore();
   const [open, setOpen] = useState<{ caseId: string; variantId: string } | null>(null);
 
   const summaries = useMemo(() => (run ? summarizeRun(run, { monthlyVolume: task.monthlyVolume }, prices) : []), [run, task.monthlyVolume, prices]);
@@ -66,12 +67,27 @@ export function Results() {
     <div className="flex flex-col gap-6">
       <div className="flex flex-wrap items-center gap-3">
         <h1 className="text-2xl font-semibold tracking-tight">{ranTask.name}</h1>
-        {ranSimulated && <span className="rounded-full border border-[var(--line)] px-2.5 py-1 text-xs text-[var(--muted)]">Simulated run, synthetic outputs</span>}
+        {ranSource === 'simulated' && <span className="rounded-full border border-[var(--line)] px-2.5 py-1 text-xs text-[var(--muted)]">Simulated run, synthetic outputs</span>}
+        {ranSource === 'recorded' && (
+          <span className="rounded-full border border-[var(--line)] px-2.5 py-1 text-xs text-[var(--muted)]">
+            Recorded run, {ranRecordedAt ? new Date(ranRecordedAt).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' }) : 'saved earlier'}
+          </span>
+        )}
         {partial && <span className="rounded-full border border-[var(--warn)]/50 px-2.5 py-1 text-xs text-[var(--warn)]">Cancelled, partial results</span>}
         <div className="ml-auto flex flex-wrap gap-2">
           <button type="button" className={ghost} onClick={() => go('setup')}><Pencil size={14} aria-hidden /> Edit and re-run</button>
           <button type="button" className={ghost} onClick={() => download('eval-results.json', JSON.stringify({ task: ranTask, run, summaries, recommendation: rec }, null, 2), 'application/json')}><Download size={14} aria-hidden /> JSON</button>
           <button type="button" className={ghost} onClick={() => exportCSV(run, ranTask, summaries, prices)}><Download size={14} aria-hidden /> CSV</button>
+          {ranSource === 'live' && !partial && (
+            <button
+              type="button"
+              className={ghost}
+              title="Download this run as demo-fixture.json. Commit it to public/ to make it the no-key demo."
+              onClick={() => download('demo-fixture.json', JSON.stringify(makeFixture(run, ranTask), null, 2), 'application/json')}
+            >
+              <Download size={14} aria-hidden /> Save as demo fixture
+            </button>
+          )}
         </div>
       </div>
 
@@ -120,7 +136,7 @@ export function Results() {
               <input id="r-vol" type="number" min={1} value={task.monthlyVolume} onChange={(e) => patchTask({ monthlyVolume: Math.max(1, Number(e.target.value) || 1) })} className="num w-full rounded-lg border border-[var(--line)] bg-[var(--surface)] px-3 py-2 text-sm focus:border-[var(--accent)] focus:outline-none" />
             </div>
             <p className="text-xs text-[var(--muted)]">
-              This run cost <span className="num">{usd(runCost)}</span> plus <span className="num">{usd(judgeCost)}</span> for the judge{ranSimulated ? ' (what it would cost live)' : ''}.
+              This run cost <span className="num">{usd(runCost)}</span> plus <span className="num">{usd(judgeCost)}</span> for the judge{ranSource === 'simulated' ? ' (what it would cost live)' : ''}.
             </p>
           </div>
         </div>

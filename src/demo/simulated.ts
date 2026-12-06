@@ -1,6 +1,7 @@
 import { JUDGE_SYSTEM } from '../engine/judge';
 import type { CompletionRequest, CompletionResult, Provider } from '../engine/provider';
 import { CATEGORIES, SAMPLE_TICKETS, type Category } from './sample';
+import { sleep } from './sleep';
 
 /**
  * Offline stand-in for the API so the app works with no key. Outputs, timings and
@@ -41,21 +42,6 @@ function hash(s: string): number {
     h = Math.imul(h, 16777619);
   }
   return (h >>> 0) / 4294967296;
-}
-
-function sleep(ms: number, signal?: AbortSignal): Promise<void> {
-  return new Promise((resolve, reject) => {
-    if (signal?.aborted) return reject(new DOMException('Aborted', 'AbortError'));
-    const t = setTimeout(resolve, ms);
-    signal?.addEventListener(
-      'abort',
-      () => {
-        clearTimeout(t);
-        reject(new DOMException('Aborted', 'AbortError'));
-      },
-      { once: true },
-    );
-  });
 }
 
 const tokens = (s: string) => Math.ceil(s.length / 4);

@@ -16,7 +16,7 @@ function useElapsed(startedAt: number) {
 }
 
 export function Race() {
-  const { variants, task, live, simulated, cancelRun } = useStore();
+  const { variants, task, live, ranSource, cancelRun } = useStore();
   const elapsed = useElapsed(live.startedAt);
   const perLane = task.cases.length;
 
@@ -31,9 +31,9 @@ export function Race() {
             <AnimatedNumber value={live.cost} format={usd} />
           </div>
         </div>
-        {simulated && (
+        {ranSource !== 'live' && (
           <span className="rounded-full border border-[var(--line)] px-2.5 py-1 text-xs text-[var(--muted)]">
-            Simulated, no API calls
+            {ranSource === 'recorded' ? 'Replaying a recorded run, no API calls' : 'Simulated, no API calls'}
           </span>
         )}
         <button

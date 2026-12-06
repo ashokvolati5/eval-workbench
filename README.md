@@ -16,7 +16,7 @@ except to call the Anthropic API.
 | M1 Engine | Provider, parallel runner with retries, scorers, blinded judge, stats, recommendation | Done, 19 tests |
 | M2 Setup UI | Task editor, CSV import, variant cards, pre-run estimate | Done |
 | M3 Race and results | Streaming race lanes, matrix, scorecards, Pareto chart with draggable floor, verdict, JSON and CSV export | Done |
-| M4 Demo mode | One-click demo with no key. Currently a simulated provider (synthetic outputs, labeled as such) | Simulated done, recorded real run next |
+| M4 Demo mode | One-click demo with no key. Currently a simulated provider (synthetic outputs, labeled as such) | Done. Replays a real recording when `public/demo-fixture.json` exists, otherwise a labeled simulation |
 | M5 Polish | Command palette, result card PNG, run history, accessibility and performance audit | Planned |
 
 Not built yet: saving runs between visits, the live-key test call, and end-to-end browser tests. Live runs against
@@ -58,6 +58,16 @@ Default per-million-token prices live in `src/engine/pricing.ts` with an "as of"
 ## Security
 
 See [SECURITY.md](SECURITY.md). Use a dedicated API key with a low spend limit.
+
+## Recording the demo
+
+The no-key demo can replay a real run instead of simulated data.
+
+1. Run a live race with your own key (use the sample tickets or your own task).
+2. On the results screen, click **Save as demo fixture**. The file holds the task, variants and results only. It never contains your key.
+3. Move it to `public/demo-fixture.json` and commit.
+
+Visitors then see "Recorded run, <date>" and the demo replays those real outputs, latencies and costs. Delete the file to fall back to the labeled simulation.
 
 ## License
 
