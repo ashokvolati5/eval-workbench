@@ -1,1 +1,61 @@
-# eval-workbench
+# Eval Workbench
+
+Compare prompts and Claude models on your own test cases. See quality, latency and cost side by side, then get a
+recommendation you can defend.
+
+Open source (MIT). Runs entirely in your browser: no account, no backend, and your API key never leaves your device
+except to call the Anthropic API.
+
+[![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https://github.com/ashokvolati5/eval-workbench)
+
+## Status
+
+| Milestone | Scope | State |
+| --- | --- | --- |
+| M0 Foundation | Vite, React, TypeScript, Tailwind, design tokens, themes, CI, Vercel config | Done |
+| M1 Engine | Provider, parallel runner with retries, scorers, blinded judge, stats, recommendation | Done, 19 tests |
+| M2 Setup UI | Task editor, CSV import, variant cards, pre-run estimate | Next |
+| M3 Race and results | Streaming race lanes, matrix, scorecards, Pareto chart, verdict | Planned |
+| M4 Demo mode | Recorded run replay so it works with no key | Planned |
+| M5 Polish | Command palette, result card export, accessibility and performance pass | Planned |
+
+## How it works
+
+1. Define a task with a prompt template (`{{variables}}`) and test cases.
+2. Configure two to four variants: model, prompt, temperature, max tokens.
+3. Run them in parallel with streaming. Failures are isolated per cell and rate limits retry with backoff.
+4. Score with deterministic checks (contains, exact, regex) and an LLM judge that never sees which variant produced
+   an answer.
+5. Read the verdict: the cheapest variant that clears your quality floor, with projected monthly cost.
+
+## Develop
+
+```bash
+npm install
+npm run dev        # local dev server
+npm test           # engine unit tests
+npm run typecheck
+npm run build      # static output in dist/
+npm run licenses   # fails on non-permissive production dependencies
+```
+
+The engine in `src/engine` is pure TypeScript with no UI imports. Add another provider by implementing the
+`Provider` interface in `src/engine/provider.ts`.
+
+## Deploy
+
+Push to GitHub and import the repo in Vercel. No environment variables are required. Any static host works:
+`npm run build` produces a `dist/` folder.
+
+## Pricing
+
+Default per-million-token prices live in `src/engine/pricing.ts` with an "as of" date. Rates change, so check
+[Anthropic's pricing page](https://platform.claude.com/docs/en/about-claude/pricing) and override them in settings.
+
+## Security
+
+See [SECURITY.md](SECURITY.md). Use a dedicated API key with a low spend limit.
+
+## License
+
+MIT. See [LICENSE](LICENSE). The synthetic demo dataset will be released under CC0.
