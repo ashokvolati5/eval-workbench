@@ -41,7 +41,7 @@ function exportCSV(run: Run, task: Task, summaries: VariantSummary[], prices: Re
 }
 
 export function Results() {
-  const { run, ranTask, ranSource, ranRecordedAt, partial, prices, task, patchTask, go } = useStore();
+  const { run, ranTask, ranSource, ranRecordedAt, partial, error, prices, task, patchTask, go } = useStore();
   const [open, setOpen] = useState<{ caseId: string; variantId: string } | null>(null);
 
   const summaries = useMemo(() => (run ? summarizeRun(run, { monthlyVolume: task.monthlyVolume }, prices) : []), [run, task.monthlyVolume, prices]);
@@ -73,12 +73,12 @@ export function Results() {
             Recorded run, {ranRecordedAt ? new Date(ranRecordedAt).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' }) : 'saved earlier'}
           </span>
         )}
-        {partial && <span className="rounded-full border border-[var(--warn)]/50 px-2.5 py-1 text-xs text-[var(--warn)]">Cancelled, partial results</span>}
+        {partial && <span className="rounded-full border border-[var(--warn)]/50 px-2.5 py-1 text-xs text-[var(--warn)]">{error ?? 'Cancelled, partial results'}</span>}
         <div className="ml-auto flex flex-wrap gap-2">
           <button type="button" className={ghost} onClick={() => go('setup')}><Pencil size={14} aria-hidden /> Edit and re-run</button>
           <button type="button" className={ghost} onClick={() => download('eval-results.json', JSON.stringify({ task: ranTask, run, summaries, recommendation: rec }, null, 2), 'application/json')}><Download size={14} aria-hidden /> JSON</button>
           <button type="button" className={ghost} onClick={() => exportCSV(run, ranTask, summaries, prices)}><Download size={14} aria-hidden /> CSV</button>
-          {ranSource === 'live' && !partial && (
+          {ranSource === 'live' && !partial && run.cells.some((c) => c.status === 'ok') && (
             <button
               type="button"
               className={ghost}
@@ -107,6 +107,9 @@ export function Results() {
               {winner ? <>Ship <span className="text-[var(--accent)]">{winner.label}</span></> : 'No clear winner'}
             </h2>
             <p className="mt-3 max-w-lg text-[15px] leading-relaxed text-[var(--muted)]">{rec.reason}</p>
+            {run.cells.length > 0 && run.cells.every((c) => c.status === 'error') && (
+              <p role="alert" className="mt-2 max-w-lg text-sm text-[var(--bad)]">Every call failed: {run.cells[0].error ?? 'unknown error'}</p>
+            )}
             {winner && (
               <dl className="mt-6 grid grid-cols-2 gap-x-8 gap-y-4 sm:grid-cols-4">
                 <Metric label="Quality" value={<AnimatedNumber value={winner.quality} format={(n) => n.toFixed(2)} />} />

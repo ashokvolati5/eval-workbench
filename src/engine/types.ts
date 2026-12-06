@@ -64,8 +64,11 @@ export interface Run {
   judgeUsage: Usage;
 }
 
+export type ProviderId = 'anthropic' | 'groq';
+
 export interface ModelPrice {
   label: string;
+  provider: ProviderId;
   /** USD per million input tokens. */
   input: number;
   /** USD per million output tokens. */

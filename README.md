@@ -59,6 +59,12 @@ Default per-million-token prices live in `src/engine/pricing.ts` with an "as of"
 
 See [SECURITY.md](SECURITY.md). Use a dedicated API key with a low spend limit.
 
+## Providers and cost safety
+
+Live runs work with **Anthropic** or **Groq** (open models, free tier available). Pick the provider in Setup, paste that provider's key, and set a **spend cap**. A run whose worst-case cost is above the cap will not start, a running one stops if it passes the cap, and live runs need a second tap to confirm. Keys stay in memory and go only to the provider's own API. To add another provider, implement `Provider` in `src/engine/`.
+
+Groq's model catalog changes often, so check the model IDs and prices in `src/engine/pricing.ts` against groq.com/pricing.
+
 ## Recording the demo
 
 The no-key demo can replay a real run instead of simulated data.

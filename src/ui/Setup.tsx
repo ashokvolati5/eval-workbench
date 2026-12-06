@@ -107,7 +107,7 @@ function CasesPanel() {
 }
 
 function VariantCard({ index }: { index: number }) {
-  const { variants, task, prices, patchVariant, addVariant, removeVariant } = useStore();
+  const { variants, task, prices, provider, patchVariant, addVariant, removeVariant } = useStore();
   const v = variants[index];
   const st = variantStyle(index);
   const vars = extractVars(v.template);
@@ -134,7 +134,7 @@ function VariantCard({ index }: { index: number }) {
       <div>
         <label className={label} htmlFor={`m-${v.id}`}>Model</label>
         <select id={`m-${v.id}`} className={field} value={v.model} onChange={(e) => patchVariant(v.id, { model: e.target.value })}>
-          {Object.entries(prices).map(([id, p]) => (
+          {Object.entries(prices).filter(([, p]) => p.provider === provider).map(([id, p]) => (
             <option key={id} value={id}>
               {p.label}
             </option>
@@ -186,6 +186,7 @@ function RunPanel() {
   const criteria = s.rubricText.split('\n').filter((l) => l.trim());
   const task = { ...s.task, rubric: s.useJudge && criteria.length ? { criteria } : undefined };
   const est = useMemo(() => estimateRun(task, s.variants, s.prices), [task, s.variants, s.prices]);
+  const [armed, setArmed] = useState(false);
 
   const problems: string[] = [];
   if (s.variants.length < 2) problems.push('Add at least two variants to compare.');
@@ -194,7 +195,9 @@ function RunPanel() {
     const miss = s.task.cases[0] ? missingVars(v.template, s.task.cases[0].vars) : [];
     if (miss.length) problems.push(`${v.label}: unknown variable ${miss.join(', ')}.`);
   }
-  if (!s.simulated && s.apiKey.trim().length < 20) problems.push('Paste your Anthropic API key, or use the simulated run.');
+  if (!s.simulated && s.apiKey.trim().length < 20) problems.push(`Paste your ${s.provider === 'groq' ? 'Groq' : 'Anthropic'} API key, or use the simulated run.`);
+  if (!s.simulated && s.spendCap <= 0) problems.push('Set a spend cap above $0.');
+  if (!s.simulated && est.costHigh > s.spendCap) problems.push(`Worst case ${usd(est.costHigh)} is above your ${usd(s.spendCap)} cap. Raise the cap or trim cases or variants.`);
 
   return (
     <aside className={`${card} lg:sticky lg:top-6`} aria-labelledby="run-h">
@@ -221,16 +224,42 @@ function RunPanel() {
         <p className="mt-2 text-xs text-[var(--muted)]">
           {s.simulated
             ? 'No API calls. Outputs, timings and token counts are synthetic, so you can explore the app for free.'
-            : 'Calls the Anthropic API from your browser with your key. Nothing goes through a server of ours.'}
+            : `Calls the ${s.provider === 'groq' ? 'Groq' : 'Anthropic'} API from your browser with your key. Nothing goes through a server of ours.`}
         </p>
       </fieldset>
 
       {!s.simulated && (
-        <div className="mb-4">
-          <label className={label} htmlFor="key">API key</label>
-          <input id="key" type="password" autoComplete="off" spellCheck={false} className={`${field} num`} value={s.apiKey} onChange={(e) => s.setApiKey(e.target.value)} placeholder="sk-ant-..." />
-          <p className="mt-1.5 text-xs text-[var(--muted)]">Kept in memory only. Use a dedicated key with a low spend limit.</p>
-        </div>
+        <>
+          <fieldset className="mb-4">
+            <legend className={label}>Provider</legend>
+            <div className="grid grid-cols-2 gap-1 rounded-lg bg-[var(--surface-2)] p-1">
+              {([['anthropic', 'Anthropic'], ['groq', 'Groq']] as const).map(([id, text]) => (
+                <button
+                  key={id}
+                  type="button"
+                  aria-pressed={s.provider === id}
+                  onClick={() => s.provider !== id && s.setProvider(id)}
+                  className={`h-8 rounded-md text-sm transition-colors ${s.provider === id ? 'bg-[var(--surface)] font-medium shadow-sm' : 'text-[var(--muted)]'}`}
+                >
+                  {text}
+                </button>
+              ))}
+            </div>
+            {s.provider === 'groq' && (
+              <p className="mt-2 text-xs text-[var(--muted)]">Open models on Groq. Its free tier works, but it is rate limited, so runs may be slower.</p>
+            )}
+          </fieldset>
+          <div className="mb-4">
+            <label className={label} htmlFor="key">API key</label>
+            <input id="key" type="password" autoComplete="off" spellCheck={false} className={`${field} num`} value={s.apiKey} onChange={(e) => s.setApiKey(e.target.value)} placeholder={s.provider === 'groq' ? 'gsk_...' : 'sk-ant-...'} />
+            <p className="mt-1.5 text-xs text-[var(--muted)]">Kept in memory only. Use a dedicated key with a low spend limit.</p>
+          </div>
+          <div className="mb-4">
+            <label className={label} htmlFor="cap">Spend cap (USD)</label>
+            <input id="cap" type="number" min="0" step="0.25" inputMode="decimal" className={`${field} num`} value={s.spendCap} onChange={(e) => s.setSpendCap(parseFloat(e.target.value))} />
+            <p className="mt-1.5 text-xs text-[var(--muted)]">A run that could cost more than this will not start, and a running one stops if it passes it.</p>
+          </div>
+        </>
       )}
 
       <div className="mb-4 rounded-xl border border-[var(--line)] bg-[var(--surface-2)]/60 p-3">
@@ -262,17 +291,26 @@ function RunPanel() {
       <button
         type="button"
         disabled={problems.length > 0}
-        onClick={() => void s.startRun()}
+        onClick={() => {
+          if (!s.simulated && !armed) {
+            setArmed(true);
+            return;
+          }
+          setArmed(false);
+          void s.startRun();
+        }}
+        onBlur={() => setArmed(false)}
         className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-[var(--accent)] text-sm font-medium text-[var(--accent-ink)] transition-transform enabled:hover:-translate-y-px disabled:cursor-not-allowed disabled:opacity-40"
       >
-        <Play size={15} aria-hidden /> Start the race
+        <Play size={15} aria-hidden />{' '}
+        {!s.simulated && armed ? `Confirm: spend up to ${usd(est.costHigh)}` : s.simulated ? 'Start the race' : 'Start the live race'}
       </button>
     </aside>
   );
 }
 
 export function Setup() {
-  const { task, patchTask, variants, addVariant, useJudge, setUseJudge, rubricText, setRubricText, prices } = useStore();
+  const { task, patchTask, variants, addVariant, useJudge, setUseJudge, rubricText, setRubricText, prices, provider } = useStore();
   return (
     <div className="grid gap-6 lg:grid-cols-[1fr_20rem]">
       <div className="flex min-w-0 flex-col gap-6">
@@ -326,7 +364,7 @@ export function Setup() {
               <div>
                 <label className={label} htmlFor="judge-model">Judge model</label>
                 <select id="judge-model" className={field} value={task.judgeModel} onChange={(e) => patchTask({ judgeModel: e.target.value })}>
-                  {Object.entries(prices).map(([id, p]) => (
+                  {Object.entries(prices).filter(([, p]) => p.provider === provider).map(([id, p]) => (
                     <option key={id} value={id}>{p.label}</option>
                   ))}
                 </select>

@@ -54,7 +54,7 @@ function Home() {
           Pick the right prompt and model. <span className="text-[var(--muted)]">With evidence.</span>
         </motion.h1>
         <motion.p {...rise(0.12)} className="mt-5 max-w-xl text-base leading-relaxed text-[var(--muted)] sm:text-lg">
-          Race prompts and Claude models head to head on your own test cases. See quality, latency and cost side by side,
+          Race prompts and models (Claude or open models on Groq) head to head on your own test cases. See quality, latency and cost side by side,
           then get a recommendation you can defend.
         </motion.p>
         <motion.div {...rise(0.18)} className="mt-8 flex flex-wrap items-center gap-3">

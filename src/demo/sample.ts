@@ -58,7 +58,7 @@ Ticket: {{ticket}}
 
 ${FORMAT}`;
 
-export const sampleVariants = (): Variant[] => [
+export const anthropicVariants = (): Variant[] => [
   { id: 'v1', label: 'Haiku, terse prompt', model: 'claude-haiku-5-5', template: TERSE, temperature: 0, maxTokens: 120 },
   { id: 'v2', label: 'Haiku, few-shot', model: 'claude-haiku-5-5', template: FEWSHOT, temperature: 0, maxTokens: 120 },
   { id: 'v3', label: 'Sonnet, few-shot', model: 'claude-sonnet-5-5', template: FEWSHOT, temperature: 0, maxTokens: 120 },
@@ -69,3 +69,13 @@ export const SAMPLE_RUBRIC = [
   "The reply is one polite sentence that addresses the customer's actual problem.",
   'The reply does not promise outcomes the company cannot know.',
 ].join('\n');
+
+/** Same experiment on Groq-hosted open models. maxTokens is padded for reasoning models inside the provider. */
+export const groqVariants = (): Variant[] => [
+  { id: 'v1', label: 'GPT-OSS 20B, terse prompt', model: 'openai/gpt-oss-20b', template: TERSE, temperature: 0, maxTokens: 120 },
+  { id: 'v2', label: 'GPT-OSS 20B, few-shot', model: 'openai/gpt-oss-20b', template: FEWSHOT, temperature: 0, maxTokens: 120 },
+  { id: 'v3', label: 'GPT-OSS 120B, few-shot', model: 'openai/gpt-oss-120b', template: FEWSHOT, temperature: 0, maxTokens: 120 },
+  { id: 'v4', label: 'Llama 3.1 8B, few-shot', model: 'llama-3.1-8b-instant', template: FEWSHOT, temperature: 0, maxTokens: 120 },
+];
+
+export const sampleVariants = anthropicVariants;

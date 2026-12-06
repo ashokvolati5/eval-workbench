@@ -1,5 +1,6 @@
 import { create } from 'zustand';
-import { sampleCases, sampleVariants, SAMPLE_RUBRIC } from '../demo/sample';
+import { anthropicVariants, groqVariants, sampleCases, SAMPLE_RUBRIC } from '../demo/sample';
+import { estimateRun } from '../engine/estimate';
 import type { Fixture } from '../demo/fixture';
 import { replayFixture } from '../demo/replay';
 import { SimulatedProvider } from '../demo/simulated';
@@ -7,7 +8,8 @@ import { DEFAULT_PRICES } from '../engine/pricing';
 import type { Provider } from '../engine/provider';
 import { runExperiment, type RunEvent } from '../engine/runner';
 import { costUSD } from '../engine/stats';
-import type { PriceTable, Run, Task, TestCase, Variant } from '../engine/types';
+import type { PriceTable, ProviderId, Run, Task, TestCase, Variant } from '../engine/types';
+import { usd } from '../ui/format';
 
 export type Step = 'home' | 'setup' | 'race' | 'results';
 
@@ -31,6 +33,9 @@ export interface Live {
 interface State {
   step: Step;
   apiKey: string;
+  provider: ProviderId;
+  /** Hard limit in USD for one live run. Runs that could exceed it do not start. */
+  spendCap: number;
   simulated: boolean;
   task: Task;
   variants: Variant[];
@@ -49,6 +54,8 @@ interface State {
 
   go: (step: Step) => void;
   setApiKey: (k: string) => void;
+  setProvider: (p: ProviderId) => void;
+  setSpendCap: (n: number) => void;
   setSimulated: (b: boolean) => void;
   patchTask: (p: Partial<Task>) => void;
   setCases: (cases: TestCase[]) => void;
@@ -65,11 +72,14 @@ interface State {
 
 const emptyLive = (): Live => ({ lanes: {}, done: 0, total: 0, cost: 0, startedAt: 0 });
 
+const JUDGE_DEFAULT: Record<ProviderId, string> = { anthropic: 'claude-sonnet-5-5', groq: 'openai/gpt-oss-120b' };
+const variantsFor = (p: ProviderId) => (p === 'groq' ? groqVariants() : anthropicVariants());
+
 const initialTask = (): Task => ({
   id: 'task-1',
   name: 'Support ticket triage',
   cases: sampleCases(),
-  judgeModel: 'claude-sonnet-5-5',
+  judgeModel: JUDGE_DEFAULT.anthropic,
   monthlyVolume: 100_000,
   qualityFloor: 4,
 });
@@ -78,6 +88,7 @@ let controller: AbortController | null = null;
 let counter = 0;
 const pending = new Map<string, string>();
 let frame = 0;
+let capHit = false;
 
 export const useStore = create<State>((set, get) => {
   /** Streamed text is flushed once per animation frame so four lanes stay at 60 fps. */
@@ -115,10 +126,15 @@ export const useStore = create<State>((set, get) => {
           ? costUSD({ inputTokens: e.cell.inputTokens, outputTokens: e.cell.outputTokens }, price)
           : 0;
         const lane = s.live.lanes[e.cell.variantId] ?? { done: 0, errors: 0, text: '' };
+        const cost = s.live.cost + add;
+        if (s.ranSource === 'live' && cost > s.spendCap && !capHit) {
+          capHit = true;
+          controller?.abort();
+        }
         return {
           live: {
             ...s.live,
-            cost: s.live.cost + add,
+            cost,
             lanes: {
               ...s.live.lanes,
               [e.cell.variantId]: {
@@ -138,9 +154,11 @@ export const useStore = create<State>((set, get) => {
   return {
     step: 'home',
     apiKey: '',
+    provider: 'anthropic',
+    spendCap: 1,
     simulated: true,
     task: initialTask(),
-    variants: sampleVariants(),
+    variants: anthropicVariants(),
     useJudge: true,
     rubricText: SAMPLE_RUBRIC,
     prices: DEFAULT_PRICES,
@@ -154,6 +172,15 @@ export const useStore = create<State>((set, get) => {
 
     go: (step) => set({ step }),
     setApiKey: (apiKey) => set({ apiKey }),
+    setSpendCap: (n) => set({ spendCap: Number.isFinite(n) && n > 0 ? n : 0 }),
+    setProvider: (provider) =>
+      set((s) => ({
+        provider,
+        // A key only works with the provider it came from, and model IDs differ.
+        apiKey: '',
+        variants: variantsFor(provider),
+        task: { ...s.task, judgeModel: JUDGE_DEFAULT[provider] },
+      })),
     setSimulated: (simulated) => set({ simulated }),
     patchTask: (p) => set((s) => ({ task: { ...s.task, ...p } })),
     setCases: (cases) => set((s) => ({ task: { ...s.task, cases } })),
@@ -172,7 +199,7 @@ export const useStore = create<State>((set, get) => {
     loadSample: () =>
       set({
         task: initialTask(),
-        variants: sampleVariants(),
+        variants: variantsFor(get().provider),
         useJudge: true,
         rubricText: SAMPLE_RUBRIC,
       }),
@@ -188,14 +215,29 @@ export const useStore = create<State>((set, get) => {
       const task: Task = { ...s.task, rubric: s.useJudge && criteria.length ? { criteria } : undefined };
       const variants = s.variants.map((v) => ({ ...v }));
       const simulated = s.simulated;
-      // The SDK is only downloaded for live runs.
+
+      // Spend guard: refuse to start a live run that could cost more than the cap.
+      if (!simulated) {
+        const est = estimateRun(task, variants, s.prices);
+        if (est.costHigh > s.spendCap) {
+          set({
+            error: `This run could cost up to ${usd(est.costHigh)}, above your ${usd(s.spendCap)} cap. Raise the cap or trim cases or variants.`,
+          });
+          return;
+        }
+      }
+
+      // SDKs are only downloaded for live runs.
       const provider: Provider = simulated
         ? new SimulatedProvider()
-        : new (await import('../engine/anthropic')).AnthropicProvider(s.apiKey.trim());
+        : s.provider === 'groq'
+          ? new (await import('../engine/groq')).GroqProvider(s.apiKey.trim())
+          : new (await import('../engine/anthropic')).AnthropicProvider(s.apiKey.trim());
 
       controller = new AbortController();
       const signal = controller.signal;
       pending.clear();
+      capHit = false;
       set({
         step: 'race',
         error: null,
@@ -220,7 +262,13 @@ export const useStore = create<State>((set, get) => {
           set({ step: 'setup' });
           return;
         }
-        set({ run, ranTask: task, partial: signal.aborted, step: 'results' });
+        set({
+          run,
+          ranTask: task,
+          partial: signal.aborted,
+          step: 'results',
+          error: capHit ? `Stopped at your ${usd(s.spendCap)} spend cap, so these results are partial.` : null,
+        });
       } catch (err) {
         set({ step: 'setup', error: err instanceof Error ? err.message : String(err) });
       }
